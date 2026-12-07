@@ -200,6 +200,7 @@ int agent_input(juice_agent_t *agent, char *buf, size_t len, const addr_record_t
                 const addr_record_t *relayed); // relayed may be NULL
 int agent_bookkeeping(juice_agent_t *agent, timestamp_t *next_timestamp);
 void agent_change_state(juice_agent_t *agent, juice_state_t state);
+void agent_report_selected_pair(juice_agent_t *agent, const ice_candidate_pair_t *pair);
 int agent_verify_stun_binding(juice_agent_t *agent, void *buf, size_t size,
                               const stun_message_t *msg);
 int agent_verify_credentials(juice_agent_t *agent, const agent_stun_entry_t *entry, void *buf,

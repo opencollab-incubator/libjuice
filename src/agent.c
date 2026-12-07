@@ -173,6 +173,7 @@ juice_agent_t *agent_create(const juice_config_t *config) {
 	agent->config.cb_candidate = config->cb_candidate;
 	agent->config.cb_gathering_done = config->cb_gathering_done;
 	agent->config.cb_recv = config->cb_recv;
+	agent->config.cb_selected_pair_changed = config->cb_selected_pair_changed;
 	agent->config.user_ptr = config->user_ptr;
 	agent->config.mux_direct = config->mux_direct;
 	if (alloc_failed) {
@@ -1226,6 +1227,8 @@ int agent_bookkeeping(juice_agent_t *agent, timestamp_t *next_timestamp) {
 					break;
 				}
 			}
+
+			agent_report_selected_pair(agent, selected_pair);
 		}
 
 		if (nominated_pair) {
@@ -1330,6 +1333,24 @@ schedule_entries:
 	}
 
 	return 0;
+}
+
+void agent_report_selected_pair(juice_agent_t *agent, const ice_candidate_pair_t *pair) {
+	if (!agent->config.cb_selected_pair_changed)
+		return;
+
+	// The local side as agent_get_selected_candidate_pair gives it
+	const ice_candidate_t *local = pair->local ? pair->local : &agent->local.candidates[0];
+	char local_sdp[JUICE_MAX_CANDIDATE_SDP_STRING_LEN];
+	char remote_sdp[JUICE_MAX_CANDIDATE_SDP_STRING_LEN];
+	if (ice_generate_candidate_sdp(local, local_sdp, JUICE_MAX_CANDIDATE_SDP_STRING_LEN) < 0 ||
+	    ice_generate_candidate_sdp(pair->remote, remote_sdp, JUICE_MAX_CANDIDATE_SDP_STRING_LEN) <
+	        0) {
+		JLOG_WARN("Failed to generate the selected candidate pair");
+		return;
+	}
+
+	agent->config.cb_selected_pair_changed(agent, local_sdp, remote_sdp, agent->config.user_ptr);
 }
 
 void agent_change_state(juice_agent_t *agent, juice_state_t state) {

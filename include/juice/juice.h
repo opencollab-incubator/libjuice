@@ -90,6 +90,9 @@ typedef void (*juice_cb_candidate_t)(juice_agent_t *agent, const char *sdp, void
 typedef void (*juice_cb_gathering_done_t)(juice_agent_t *agent, void *user_ptr);
 typedef void (*juice_cb_recv_t)(juice_agent_t *agent, const char *data, size_t size,
                                 void *user_ptr);
+// local and remote are candidate lines, as juice_get_selected_candidates writes them
+typedef void (*juice_cb_selected_pair_changed_t)(juice_agent_t *agent, const char *local,
+                                                 const char *remote, void *user_ptr);
 
 typedef struct juice_mux_binding_request {
 	const char *local_ufrag;
@@ -188,6 +191,12 @@ typedef struct juice_config {
 	 * instead and can never be the target of juice_mux_attach_request.
 	 */
 	bool mux_direct;
+
+	/** Optional. Called each time ICE selects another candidate pair, including when the
+	 * controlling agent nominates a new one after the connection is up, from the thread that
+	 * runs the agent. juice_get_selected_candidates reports the same pair from then on.
+	 */
+	juice_cb_selected_pair_changed_t cb_selected_pair_changed;
 
 } juice_config_t;
 
