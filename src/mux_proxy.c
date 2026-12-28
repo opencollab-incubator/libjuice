@@ -12,7 +12,7 @@
 #include <string.h>
 
 #define MAX_RANGES 4096
-#define FLOW_BUCKET_BITS 14
+#define FLOW_BUCKET_BITS 16
 #define FLOW_BUCKETS (1 << FLOW_BUCKET_BITS)
 #ifndef MAX_FLOWS // a test may lower it
 #define MAX_FLOWS FLOW_BUCKETS // at most one flow per bucket on average
@@ -60,6 +60,9 @@ typedef struct flow_ages {
 
 struct mux_proxy {
 	mutex_t *lock;
+#ifdef __linux__
+	pthread_rwlock_t *rwlock;
+#endif
 	mux_proxy_alive_t alive;
 	void *alive_ptr;
 	proxy_range_t *ranges;
@@ -340,6 +343,32 @@ error:
 	return JUICE_ERR_FAILED;
 }
 
+#ifdef __linux__
+void mux_proxy_set_rwlock(mux_proxy_t *proxy, pthread_rwlock_t *rwlock) {
+	proxy->rwlock = rwlock;
+}
+#endif
+
+static void lock_routes(mux_proxy_t *proxy) {
+#ifdef __linux__
+	if (proxy->rwlock) {
+		pthread_rwlock_wrlock(proxy->rwlock);
+		return;
+	}
+#endif
+	mutex_lock(proxy->lock);
+}
+
+static void unlock_routes(mux_proxy_t *proxy) {
+#ifdef __linux__
+	if (proxy->rwlock) {
+		pthread_rwlock_unlock(proxy->rwlock);
+		return;
+	}
+#endif
+	mutex_unlock(proxy->lock);
+}
+
 void mux_proxy_destroy(mux_proxy_t *proxy) {
 	if (!proxy)
 		return;
@@ -354,10 +383,10 @@ void mux_proxy_destroy(mux_proxy_t *proxy) {
 int mux_proxy_receive(mux_proxy_t *proxy, char **data, size_t *size, addr_record_t *src,
                       addr_record_t *relay, timestamp_t now) {
 	if (expired(&proxy->routes, now, FLOW_TIMEOUT)) {
-		mutex_lock(proxy->lock);
+		lock_routes(proxy);
 		while (expired(&proxy->routes, now, FLOW_TIMEOUT))
 			remove_flow(proxy, proxy->routes.oldest);
-		mutex_unlock(proxy->lock);
+		unlock_routes(proxy);
 	}
 	while (expired(&proxy->claims, now, CLAIM_TIMEOUT))
 		remove_flow(proxy, proxy->claims.oldest);
@@ -464,7 +493,7 @@ int mux_proxy_commit(mux_proxy_t *proxy, const addr_record_t *relay, const addr_
 	if (!flow)
 		return -1;
 
-	mutex_lock(proxy->lock);
+	lock_routes(proxy);
 	if (held)
 		remove_flow(proxy, held);
 	// A client has one relay, so it moves
@@ -473,7 +502,7 @@ int mux_proxy_commit(mux_proxy_t *proxy, const addr_record_t *relay, const addr_
 	if (evicted)
 		remove_flow(proxy, evicted);
 	insert_flow(proxy, flow);
-	mutex_unlock(proxy->lock);
+	unlock_routes(proxy);
 	return 0;
 }
 

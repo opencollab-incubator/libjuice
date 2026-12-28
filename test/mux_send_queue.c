@@ -4,21 +4,27 @@
 #include "mux_test_helpers.h"
 
 static bool queue(registry_impl_t *impl, const addr_record_t *to, char type) {
-	bool check = type == 'c';
-	if (!mux_queue_datagram(impl, &type, 1, to, 0, check))
+	bool wake = false;
+	queued_datagram_t *datagram = mux_new_datagram(&type, 1, to, 0);
+	assert(datagram);
+	if (!mux_queue_datagram(impl, datagram, type == 'c', &wake)) {
+		free(datagram);
 		return false;
-	(check ? &impl->checks : &impl->data)->tail->deadline += 60000; // none expires in the test
+	}
+	datagram->deadline += 60000; // none expires in the test
 	return true;
 }
 
 static void expect_sent(registry_impl_t *impl, int fd, const char *types) {
 	int dropped = 0;
+	queued_datagram_t *done = NULL;
 	for (const char *type = types; *type; ++type) {
 		char received;
-		assert(mux_drain_step(impl, true, &dropped) == 1);
+		assert(mux_drain_step(impl, true, &dropped, &done) == 1);
 		assert(recv(fd, &received, 1, 0) == 1 && received == *type);
 	}
-	assert(mux_drain_step(impl, true, &dropped) == 0 && dropped == 0);
+	assert(mux_drain_step(impl, true, &dropped, &done) == 0 && dropped == 0);
+	mux_free_list(done);
 }
 
 static void clear(send_queue_t *queue) {
