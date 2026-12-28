@@ -8,11 +8,14 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#ifdef __linux__
+#include <pthread.h>
+#endif
 
 // PROXY protocol v2 on a mux endpoint: the listed relays and the clients they speak for. A header
 // alone never routes a client: only a datagram that authenticates for the client's agent does.
 // Receiving and committing run on one thread and take the lock only to change what routing reads.
-// Routing runs under the lock.
+// Routing runs under the lock, or under the read side of a read-write lock set on Linux.
 typedef struct mux_proxy mux_proxy_t;
 
 // Whether a client still has an agent that could hear from it. Called where receiving runs.
@@ -24,6 +27,10 @@ int mux_proxy_create(const char *const *relays, size_t count, mutex_t *lock,
                      mux_proxy_alive_t alive, void *alive_ptr, const mux_proxy_t *previous,
                      mux_proxy_t **proxy);
 void mux_proxy_destroy(mux_proxy_t *proxy);
+#ifdef __linux__
+// Takes the write side of rwlock in place of the lock, so routing can run in parallel
+void mux_proxy_set_rwlock(mux_proxy_t *proxy, pthread_rwlock_t *rwlock);
+#endif
 
 // Strips a listed relay's header and attributes the datagram to the client it declares. Returns
 // -1 to drop the datagram, 1 when the relay does not route that client yet, with the relay

@@ -144,6 +144,12 @@ typedef struct juice_mux_stats {
 	unsigned int pending;
 	uint64_t notifications;
 	uint64_t duplicates;
+	// Sends on Linux, since the mux started
+	uint64_t send_refused;    // Datagrams the send buffer refused
+	uint64_t send_queued;     // Datagrams queued to wait for room
+	uint64_t send_retried;    // Queued datagrams sent once there was room
+	uint64_t send_expired;    // Queued datagrams dropped after waiting too long
+	uint64_t send_overflowed; // Datagrams dropped as the queues were full
 } juice_mux_stats_t;
 
 
