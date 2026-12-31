@@ -1728,8 +1728,11 @@ int agent_process_stun_binding(juice_agent_t *agent, const stun_message_t *msg,
 		break;
 	}
 	case STUN_CLASS_RESP_ERROR: {
+		bool unauthorized_check =
+		    entry->type == AGENT_STUN_ENTRY_TYPE_CHECK && msg->error_code == 401;
+
 		if (msg->error_code != STUN_ERROR_INTERNAL_VALIDATION_FAILED) {
-			if (msg->error_code == 487)
+			if (msg->error_code == 487 || unauthorized_check)
 				JLOG_DEBUG("Got STUN Binding error response, code=%u",
 				           (unsigned int)msg->error_code);
 			else
@@ -1765,6 +1768,10 @@ int agent_process_stun_binding(juice_agent_t *agent, const stun_message_t *msg,
 					           agent->mode == AGENT_MODE_CONTROLLING ? "controlling"
 					                                                 : "controlled");
 				}
+			} else if (unauthorized_check) {
+				// Not final: a peer sharing one port between sessions, as BDS does, can answer for
+				// the wrong one next to its success response. Retransmission and consent decide.
+				JLOG_DEBUG("Ignoring unauthorized response to candidate pair check");
 			} else {
 				// 7.2.5.2.4. Unrecoverable STUN Response:
 				// If the Binding request generates a STUN error response that is unrecoverable
